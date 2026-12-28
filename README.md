@@ -283,7 +283,20 @@ onValidate = () => {
 
 # Contributing
 
-See our [CONTRIBUTING.md](https://github.com/networknt/react-schema-form/CONTRIBUTING.md) for information on how to contribute.
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs **Lint, test, and build**
+on pull requests and pushes to `master`. To run the same checks locally, use
+Node.js 24 and run these commands from the repository root.
+
+```sh
+npm ci
+npm run lint
+npm test -- --run
+npm run verify:package
+```
+
+GitHub Actions replaced CircleCI in [#310](https://github.com/networknt/react-schema-form/issues/310).
+If a new commit reports a CircleCI configuration error, ask a maintainer to check
+for an active CircleCI webhook in the repository settings.
 
 
 # License
