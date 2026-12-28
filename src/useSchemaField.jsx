@@ -19,9 +19,10 @@ const defaultValue = (props) => {
     return value
 }
 
-const getValidationState = (props) => {
+const getValidationState = (props, normalize) => {
     const { errorText, form, showErrors } = props
-    const value = defaultValue(props)
+    const storedValue = defaultValue(props)
+    const value = normalize ? normalize(storedValue) : storedValue
     if (!showErrors) {
         return {
             value,
@@ -44,15 +45,16 @@ const getValidationState = (props) => {
  * It manages the field value, validation state, and provide an onChange handler.
  * 
  * @param {Object} props Component props 
+ * @param {Function} [normalize] Maps the stored value to the one to display and validate
  * @returns {Object} { value, valid, error, onChangeValidate }
  */
-export default function useSchemaField(props) {
+export default function useSchemaField(props, normalize) {
     const { form, onChange } = props
-    const [state, setState] = useState(() => getValidationState(props))
+    const [state, setState] = useState(() => getValidationState(props, normalize))
 
     // Update state when props change (equivalent to getDerivedStateFromProps)
     useEffect(() => {
-        setState(getValidationState(props))
+        setState(getValidationState(props, normalize))
     }, [props.model, props.form, props.showErrors, props.errorText])
 
     const onChangeValidate = (e, v) => {

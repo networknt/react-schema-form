@@ -1,4 +1,6 @@
 import React from 'react';
+import isEqual from 'lodash/isEqual';
+import isObject from 'lodash/isObject';
 import { styled } from '@mui/system';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -32,10 +34,11 @@ const Radios = (props) => {
 
   // The DOM only holds strings, so track options by position to tell 1 from '1'.
   // Fall back to comparing strings for models that stored a typed value as text.
-  const exactIndex = form.titleMap.findIndex((item) => item.value === value);
-  const selectedIndex = exactIndex !== -1 || value === undefined || value === null
-    ? exactIndex
-    : form.titleMap.findIndex((item) => String(item.value) === String(value));
+  const exactIndex = form.titleMap.findIndex((item) => isEqual(item.value, value));
+  const canCompareText = value !== undefined && value !== null && !isObject(value);
+  const selectedIndex = exactIndex === -1 && canCompareText
+    ? form.titleMap.findIndex((item) => !isObject(item.value) && String(item.value) === String(value))
+    : exactIndex;
 
   const onSelected = (selected) => {
     onChangeValidate({ target: { value: selected } }, selected);

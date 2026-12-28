@@ -10,17 +10,16 @@ import FormHelperText from '@mui/material/FormHelperText'
 import useSchemaField from './useSchemaField'
 
 // The enum of an object select lists the individual options, and its type often does not
-// describe them, so validate each selection against the enum alone.
+// describe them, so drop the type and check each selection against the enum.
 const getValidationForm = (form) => {
   const { schema } = form
   if (!schema.isObject) return form
   const { enum: options, items } = schema
-  const rest = omit(schema, ['type', 'enum', 'items'])
   return {
     ...form,
     schema: form.selectProps?.multiple
-      ? { ...rest, type: 'array', items: { ...items, enum: options } }
-      : { ...rest, enum: options }
+      ? { ...omit(schema, 'enum'), type: 'array', items: { ...items, enum: options } }
+      : omit(schema, 'type')
   }
 }
 
@@ -36,13 +35,6 @@ function Select(props) {
     }
   } = props
   const validationForm = useMemo(() => getValidationForm(form), [form])
-  const {
-    value: storedValue,
-    valid,
-    error,
-    onChangeValidate
-  } = useSchemaField({ ...props, form: validationForm })
-
   // MUI compares objects by reference, but stored ones may be copies (e.g. parsed from
   // JSON), so swap them for the matching option. Keep values that match no option.
   const toOption = (selected) => {
@@ -54,12 +46,15 @@ function Select(props) {
   }
   const toOptions = (selected) => {
     if (!form.selectProps?.multiple) return toOption(selected)
-    return Array.isArray(selected) ? uniq(selected.map(toOption)) : []
+    return Array.isArray(selected) ? uniq(selected.map(toOption)) : selected
   }
-  const value = isObject ? toOptions(storedValue) : storedValue
+  const { value, valid, error, onChangeValidate } = useSchemaField(
+    { ...props, form: validationForm },
+    isObject ? toOptions : undefined
+  )
 
   useEffect(() => {
-    setDefault(key, model, form, storedValue)
+    setDefault(key, model, form, value)
   }, [])
 
   const onSelected = (event) => {

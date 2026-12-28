@@ -13,7 +13,7 @@ const banks = [
   { id: 2, name: 'Second' }
 ]
 
-function renderField(schema, field, value) {
+function renderField(schema, field, value, props) {
   const onModelChange = vi.fn()
   render(
     <SchemaForm
@@ -21,6 +21,7 @@ function renderField(schema, field, value) {
       form={[{ key: 'choice', ...field }]}
       model={value === undefined ? {} : { choice: value }}
       onModelChange={onModelChange}
+      {...props}
     />
   )
   return onModelChange
@@ -237,5 +238,65 @@ describe('choice fields', () => {
     )
     await userEvent.setup().click(screen.getByRole('radio', { name: 'None' }))
     expect(lastValue(onModelChange)).toBeUndefined()
+  })
+
+  it('applies items constraints to a single array-valued select', () => {
+    renderField(
+      {
+        type: 'array',
+        isObject: true,
+        enum: [['aa', 'ab'], ['x']],
+        items: { type: 'string', minLength: 2 },
+        displayFn: (each) => each.join('-')
+      },
+      { type: 'select' },
+      ['x'],
+      { showErrors: true }
+    )
+    expect(screen.getByText(/must NOT have fewer than 2 characters/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['single', 'object', {}, (each) => each],
+    ['multiple', 'array', { selectProps: { multiple: true } }, (each) => [each]]
+  ])(
+    'validates an outdated object as the option it matches in a %s select',
+    (_, type, extra, wrap) => {
+      renderField(
+        { type, isObject: true, enum: banks, findFn: (each, selected) => each.id === selected.id },
+        { type: 'select', ...extra },
+        wrap({ id: 2, name: 'Old name' }),
+        { showErrors: true }
+      )
+      expect(screen.getByRole('combobox')).toHaveTextContent('Second')
+      expect(screen.queryByText(/must be/)).not.toBeInTheDocument()
+    }
+  )
+
+  it('does not write an empty multiple object select to the model on mount', () => {
+    const onModelChange = renderField(
+      { type: 'array', isObject: true, enum: banks },
+      { type: 'select', selectProps: { multiple: true } }
+    )
+    expect(onModelChange).not.toHaveBeenCalled()
+  })
+
+  describe('object-valued radios', () => {
+    const options = banks.map((bank) => ({ name: bank.name, value: bank }))
+
+    it('checks the option equal to a restored object', () => {
+      renderField(
+        { type: 'object' },
+        { type: 'radios', titleMap: options },
+        JSON.parse(JSON.stringify(banks[1]))
+      )
+      expect(screen.getByRole('radio', { name: 'Second' })).toBeChecked()
+      expect(screen.getByRole('radio', { name: 'First' })).not.toBeChecked()
+    })
+
+    it('checks nothing when the stored object is not an option', () => {
+      renderField({ type: 'object' }, { type: 'radios', titleMap: options }, { id: 9 })
+      screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked())
+    })
   })
 })
