@@ -34,7 +34,7 @@ function Select(props) {
       // Actually, if we pass the object to onChangeValidate, it might work if the type is 'object'
       onChangeValidate(item)
     } else {
-      onChangeValidate(event)
+      onChangeValidate(event, event.target.value)
     }
   }
 
@@ -69,7 +69,11 @@ function Select(props) {
         {form.title && getLocalizedString(form.title)}
       </InputLabel>
       <MuiSelect
-        value={value ?? (form && form.selectProps && form.selectProps.multiple ? [] : '')}
+        value={
+          form.selectProps?.multiple
+            ? (Array.isArray(value) ? value : [])
+            : (value ?? '')
+        }
         placeholder={form.placeholder && getLocalizedString(form.placeholder)}
         disabled={form.readonly}
         onChange={onSelected}
