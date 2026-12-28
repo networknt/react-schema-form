@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import utils from './utils'
 
 const defaultValue = (props) => {
@@ -19,11 +19,10 @@ const defaultValue = (props) => {
     return value
 }
 
-const getValidationState = (props, normalize) => {
+const getFieldState = ({ value: rawValue, edited }, props, normalize) => {
     const { errorText, form, showErrors } = props
-    const storedValue = defaultValue(props)
-    const value = normalize ? normalize(storedValue) : storedValue
-    if (!showErrors) {
+    const value = normalize ? normalize(rawValue) : rawValue
+    if (!edited && !showErrors) {
         return {
             value,
             valid: true,
@@ -31,12 +30,13 @@ const getValidationState = (props, normalize) => {
         }
     }
 
-    const validationResult = utils.validate(form, value ?? undefined)
-    const error = !validationResult.valid ? validationResult.error : undefined
+    const { valid, error } = utils.validate(form, edited ? value : value ?? undefined)
+    const validationError = valid ? null : error
     return {
         value,
-        valid: validationResult.valid,
-        error: (!validationResult.valid ? error : null) || errorText
+        valid,
+        // The parent's error describes the model, so it does not apply to a new edit.
+        error: edited ? validationError : validationError || errorText
     }
 }
 
@@ -50,12 +50,18 @@ const getValidationState = (props, normalize) => {
  */
 export default function useSchemaField(props, normalize) {
     const { form, onChange } = props
-    const [state, setState] = useState(() => getValidationState(props, normalize))
+    const [input, setInput] = useState(() => ({ value: defaultValue(props), edited: false }))
 
     // Update state when props change (equivalent to getDerivedStateFromProps)
     useEffect(() => {
-        setState(getValidationState(props, normalize))
+        setInput({ value: defaultValue(props), edited: false })
     }, [props.model, props.form, props.showErrors, props.errorText])
+
+    // Derived while rendering, so that a new normalize function takes effect immediately.
+    const state = useMemo(
+        () => getFieldState(input, props, normalize),
+        [input, props.form, props.showErrors, props.errorText, normalize]
+    )
 
     const onChangeValidate = (e, v) => {
         let value = null
@@ -105,13 +111,7 @@ export default function useSchemaField(props, normalize) {
             }
         }
 
-        const validationResult = utils.validate(form, value)
-        setState({
-            value,
-            valid: validationResult.valid,
-            error: validationResult.valid ? null : validationResult.error
-        })
-
+        setInput({ value, edited: true })
         onChange(form.key, value)
     }
 

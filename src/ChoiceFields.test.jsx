@@ -1,8 +1,9 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import SchemaForm from './SchemaForm'
+import useSchemaField from './useSchemaField'
 
 const levels = [
   { name: 'Off', value: 0 },
@@ -297,6 +298,89 @@ describe('choice fields', () => {
     it('checks nothing when the stored object is not an option', () => {
       renderField({ type: 'object' }, { type: 'radios', titleMap: options }, { id: 9 })
       screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked())
+    })
+  })
+
+  describe('reselecting the option already shown', () => {
+    const only = [banks[1]]
+    const schema = {
+      type: 'object',
+      isObject: true,
+      enum: only,
+      findFn: (each, selected) => each.id === selected.id
+    }
+
+    it('replaces an outdated stored object', async () => {
+      const onModelChange = renderField(schema, { type: 'select' }, { id: 2, name: 'Old name' })
+      expect(onModelChange).not.toHaveBeenCalled()
+      await pick('Second')
+      expect(onModelChange).toHaveBeenCalledTimes(1)
+      expect(lastValue(onModelChange)).toBe(only[0])
+    })
+
+    it('replaces an outdated stored object from the keyboard', async () => {
+      const onModelChange = renderField(schema, { type: 'select' }, { id: 2, name: 'Old name' })
+      const user = userEvent.setup()
+      await user.tab()
+      await user.keyboard('{Enter}')
+      await user.keyboard('{Enter}')
+      expect(onModelChange).toHaveBeenCalledTimes(1)
+      expect(lastValue(onModelChange)).toBe(only[0])
+    })
+
+    it('does nothing when the stored object is current', async () => {
+      const onModelChange = renderField(schema, { type: 'select' }, { ...only[0] })
+      await pick('Second')
+      expect(onModelChange).not.toHaveBeenCalled()
+    })
+
+    it('reports a different option once', async () => {
+      const onModelChange = renderField(
+        { ...schema, enum: banks },
+        { type: 'select' },
+        { id: 2, name: 'Old name' }
+      )
+      await pick('First')
+      expect(onModelChange).toHaveBeenCalledTimes(1)
+      expect(lastValue(onModelChange)).toBe(banks[0])
+    })
+  })
+
+  it('keeps an existing items enum on a multiple object select', async () => {
+    renderField(
+      { type: 'array', isObject: true, enum: banks, items: { enum: [banks[0]] } },
+      { type: 'select', selectProps: { multiple: true } }
+    )
+    await pick('Second')
+    expect(screen.getByText(/must be equal to one of the allowed values/)).toBeInTheDocument()
+  })
+
+  describe('useSchemaField normalize', () => {
+    const props = {
+      form: { key: ['choice'], schema: { type: 'string', enum: ['a'] } },
+      model: { choice: 'A' },
+      showErrors: true,
+      onChange: () => {}
+    }
+
+    it('updates the value and validation when normalize changes', () => {
+      const { result, rerender } = renderHook(
+        ({ normalize }) => useSchemaField(props, normalize),
+        { initialProps: { normalize: (value) => value } }
+      )
+      expect(result.current).toMatchObject({ value: 'A', valid: false })
+      rerender({ normalize: (value) => value.toLowerCase() })
+      expect(result.current).toMatchObject({ value: 'a', valid: true })
+    })
+
+    it('accepts an inline normalize that returns a new object each time', () => {
+      let renders = 0
+      const { result } = renderHook(() => {
+        renders += 1
+        return useSchemaField(props, (value) => [value])
+      })
+      expect(result.current.value).toEqual(['A'])
+      expect(renders).toBeLessThan(5)
     })
   })
 })
