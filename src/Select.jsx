@@ -69,7 +69,7 @@ function Select(props) {
         {form.title && getLocalizedString(form.title)}
       </InputLabel>
       <MuiSelect
-        value={value || (form && form.selectProps && form.selectProps.multiple ? [] : '')}
+        value={value ?? (form && form.selectProps && form.selectProps.multiple ? [] : '')}
         placeholder={form.placeholder && getLocalizedString(form.placeholder)}
         disabled={form.readonly}
         onChange={onSelected}
