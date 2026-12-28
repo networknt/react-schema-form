@@ -30,6 +30,12 @@ const Radios = (props) => {
   } = props;
   const { value, onChangeValidate } = useSchemaField(props);
 
+  // RadioGroup reports the DOM string, so map it back to the original option value.
+  const onSelected = (event, selected) => {
+    const item = form.titleMap.find((each) => String(each.value) === selected);
+    onChangeValidate(event, item ? item.value : selected);
+  };
+
   const renderItems = (currentForm) => currentForm.titleMap.map((item, index) => (
     <FormControlLabel
       // eslint-disable-next-line react/no-array-index-key
@@ -53,7 +59,7 @@ const Radios = (props) => {
       <RadioGroup
         value={value}
         name={form.title}
-        onChange={onChangeValidate}
+        onChange={onSelected}
         className={classes.group}
       >
         {renderItems(form)}

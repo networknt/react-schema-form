@@ -64,7 +64,8 @@ export default function useSchemaField(props) {
             switch (type) {
                 case 'integer':
                 case 'number': {
-                    value = e
+                    // Accept either a raw value or a change event.
+                    value = e?.target ? e.target.value : e
                     break
                 }
                 case 'boolean':

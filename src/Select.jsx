@@ -26,13 +26,15 @@ function Select(props) {
   const onSelected = (event) => {
     if (isObject) {
       const selectedValue = event.target.value
-      const item = values.find((each) =>
-        findFn ? findFn(each, selectedValue) : each === selectedValue
-      )
-      // We need to bypass the hook's onChangeValidate because it expects an event or raw value
-      // and we want to pass the whole object.
-      // Actually, if we pass the object to onChangeValidate, it might work if the type is 'object'
-      onChangeValidate(item)
+      const findItem = (selected) =>
+        values.find((each) =>
+          findFn ? findFn(each, selected) : each === selected
+        )
+      const item = Array.isArray(selectedValue)
+        ? selectedValue.map(findItem).filter((each) => each !== undefined)
+        : findItem(selectedValue)
+      // Pass the object as the explicit value so the hook does not read it as an event.
+      onChangeValidate(event, item)
     } else {
       onChangeValidate(event)
     }
