@@ -183,7 +183,8 @@ function DynaSelect(props) {
     if (Array.isArray(value)) {
       v = value.length === 1 ? sortedOptions.find((option) => optionMatches(option, value[0])) : null;
     } else {
-      v = value ? sortedOptions.find(option => optionMatches(option, value)) : null;
+      const hasValue = value !== undefined && value !== null && value !== '';
+      v = hasValue ? sortedOptions.find(option => optionMatches(option, value)) : null;
     }
   }
 

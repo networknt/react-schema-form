@@ -1,10 +1,32 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useMemo } from 'react'
+import isEqual from 'lodash/isEqual'
+import omit from 'lodash/omit'
+import uniq from 'lodash/uniq'
 import MenuItem from '@mui/material/MenuItem'
 import MuiSelect from '@mui/material/Select'
 import InputLabel from '@mui/material/InputLabel'
 import FormControl from '@mui/material/FormControl'
 import FormHelperText from '@mui/material/FormHelperText'
 import useSchemaField from './useSchemaField'
+import utils from './utils'
+
+// The enum of an object select lists the individual options, and its type often does not
+// describe them, so drop the type and check each selection against the enum.
+const getValidationForm = (form) => {
+  const { schema } = form
+  if (!schema.isObject) return form
+  return {
+    ...form,
+    schema: form.selectProps?.multiple
+      ? {
+          ...omit(schema, 'enum'),
+          type: 'array',
+          // Separate from the schema's own items, so both apply.
+          allOf: [...(schema.allOf || []), { items: { enum: schema.enum } }]
+        }
+      : omit(schema, 'type')
+  }
+}
 
 function Select(props) {
   const {
@@ -17,7 +39,24 @@ function Select(props) {
       schema: { isObject, enum: values, findFn, displayFn, noLocalization }
     }
   } = props
-  const { value, valid, error, onChangeValidate } = useSchemaField(props)
+  const validationForm = useMemo(() => getValidationForm(form), [form])
+  // MUI compares objects by reference, but stored ones may be copies (e.g. parsed from
+  // JSON), so swap them for the matching option. Keep values that match no option.
+  const toOption = (selected) => {
+    if (selected === undefined || selected === null) return selected
+    const option = values.find((each) =>
+      findFn ? findFn(each, selected) : isEqual(each, selected)
+    )
+    return option ?? selected
+  }
+  const toOptions = (selected) => {
+    if (!form.selectProps?.multiple) return toOption(selected)
+    return Array.isArray(selected) ? uniq(selected.map(toOption)) : selected
+  }
+  const { value, valid, error, onChangeValidate } = useSchemaField(
+    { ...props, form: validationForm },
+    isObject ? toOptions : undefined
+  )
 
   useEffect(() => {
     setDefault(key, model, form, value)
@@ -25,17 +64,18 @@ function Select(props) {
 
   const onSelected = (event) => {
     if (isObject) {
-      const selectedValue = event.target.value
-      const item = values.find((each) =>
-        findFn ? findFn(each, selectedValue) : each === selectedValue
-      )
-      // We need to bypass the hook's onChangeValidate because it expects an event or raw value
-      // and we want to pass the whole object.
-      // Actually, if we pass the object to onChangeValidate, it might work if the type is 'object'
-      onChangeValidate(item)
+      // Pass the object as the explicit value so the hook does not read it as an event.
+      onChangeValidate(event, toOptions(event.target.value))
     } else {
       onChangeValidate(event, event.target.value)
     }
+  }
+
+  // MUI does not report a click on the option already shown. Report it when the model
+  // holds an outdated copy, so that the user can replace it with the current option.
+  const onReselected = (event, item) => {
+    if (form.selectProps?.multiple || item !== value) return
+    if (!isEqual(utils.selectOrSet(key, model), item)) onChangeValidate(event, item)
   }
 
   const getLabel = (each) => {
@@ -50,7 +90,7 @@ function Select(props) {
   if (isObject) {
     menuItems = form.schema.enum.map((item, idx) => (
       // eslint-disable-next-line react/no-array-index-key
-      <MenuItem key={idx} value={item}>
+      <MenuItem key={idx} value={item} onClick={(event) => onReselected(event, item)}>
         {getLabel(item)}
       </MenuItem>
     ))

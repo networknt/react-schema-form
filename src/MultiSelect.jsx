@@ -58,7 +58,7 @@ const MultiSelect = (props) => {
   const currentValue = value || [];
 
   const onSelected = (event) => {
-    onChangeValidate(event.target.value);
+    onChangeValidate(event, event.target.value);
   };
 
   const getTitle = utils.getTitleByValue.bind(null, form.titleMap);
