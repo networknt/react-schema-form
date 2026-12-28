@@ -1,10 +1,28 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useMemo } from 'react'
+import isEqual from 'lodash/isEqual'
+import omit from 'lodash/omit'
+import uniq from 'lodash/uniq'
 import MenuItem from '@mui/material/MenuItem'
 import MuiSelect from '@mui/material/Select'
 import InputLabel from '@mui/material/InputLabel'
 import FormControl from '@mui/material/FormControl'
 import FormHelperText from '@mui/material/FormHelperText'
 import useSchemaField from './useSchemaField'
+
+// The enum of an object select lists the individual options, and its type often does not
+// describe them, so validate each selection against the enum alone.
+const getValidationForm = (form) => {
+  const { schema } = form
+  if (!schema.isObject) return form
+  const { enum: options, items } = schema
+  const rest = omit(schema, ['type', 'enum', 'items'])
+  return {
+    ...form,
+    schema: form.selectProps?.multiple
+      ? { ...rest, type: 'array', items: { ...items, enum: options } }
+      : { ...rest, enum: options }
+  }
+}
 
 function Select(props) {
   const {
@@ -17,24 +35,37 @@ function Select(props) {
       schema: { isObject, enum: values, findFn, displayFn, noLocalization }
     }
   } = props
-  const { value, valid, error, onChangeValidate } = useSchemaField(props)
+  const validationForm = useMemo(() => getValidationForm(form), [form])
+  const {
+    value: storedValue,
+    valid,
+    error,
+    onChangeValidate
+  } = useSchemaField({ ...props, form: validationForm })
+
+  // MUI compares objects by reference, but stored ones may be copies (e.g. parsed from
+  // JSON), so swap them for the matching option. Keep values that match no option.
+  const toOption = (selected) => {
+    if (selected === undefined || selected === null) return selected
+    const option = values.find((each) =>
+      findFn ? findFn(each, selected) : isEqual(each, selected)
+    )
+    return option ?? selected
+  }
+  const toOptions = (selected) => {
+    if (!form.selectProps?.multiple) return toOption(selected)
+    return Array.isArray(selected) ? uniq(selected.map(toOption)) : []
+  }
+  const value = isObject ? toOptions(storedValue) : storedValue
 
   useEffect(() => {
-    setDefault(key, model, form, value)
+    setDefault(key, model, form, storedValue)
   }, [])
 
   const onSelected = (event) => {
     if (isObject) {
-      const selectedValue = event.target.value
-      const findItem = (selected) =>
-        values.find((each) =>
-          findFn ? findFn(each, selected) : each === selected
-        )
-      const item = Array.isArray(selectedValue)
-        ? selectedValue.map(findItem).filter((each) => each !== undefined)
-        : findItem(selectedValue)
       // Pass the object as the explicit value so the hook does not read it as an event.
-      onChangeValidate(event, item)
+      onChangeValidate(event, toOptions(event.target.value))
     } else {
       onChangeValidate(event)
     }

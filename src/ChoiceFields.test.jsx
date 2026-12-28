@@ -117,4 +117,125 @@ describe('choice fields', () => {
     )
     expect(screen.getByRole('combobox')).toHaveValue('Off')
   })
+
+  describe('object selections restored from JSON', () => {
+    const multiple = { type: 'select', selectProps: { multiple: true } }
+    const byId = (each, selected) => each.id === selected.id
+    const restored = (value) => JSON.parse(JSON.stringify(value))
+
+    it.each([['deep equality', undefined], ['findFn', byId]])(
+      'keeps existing selections when adding one, matched by %s',
+      async (_, findFn) => {
+        const onModelChange = renderField(
+          { type: 'array', isObject: true, enum: banks, findFn },
+          multiple,
+          restored([banks[0]])
+        )
+        expect(screen.getByRole('combobox')).toHaveTextContent('First')
+        await pick('Second')
+        expect(lastValue(onModelChange)).toEqual(banks)
+      }
+    )
+
+    it.each([['deep equality', undefined], ['findFn', byId]])(
+      'removes a stored selection instead of duplicating it, matched by %s',
+      async (_, findFn) => {
+        const onModelChange = renderField(
+          { type: 'array', isObject: true, enum: banks, findFn },
+          multiple,
+          restored(banks)
+        )
+        await pick('First')
+        expect(lastValue(onModelChange)).toEqual([banks[1]])
+      }
+    )
+
+    it('keeps a stored selection that is no longer an option', async () => {
+      const retired = { id: 9, name: 'Retired' }
+      const onModelChange = renderField(
+        { type: 'array', isObject: true, enum: banks },
+        multiple,
+        [retired]
+      )
+      await pick('First')
+      expect(lastValue(onModelChange)).toEqual([retired, banks[0]])
+    })
+
+    it('shows a stored single selection', () => {
+      renderField(
+        { type: 'object', isObject: true, enum: banks },
+        { type: 'select' },
+        restored(banks[1])
+      )
+      expect(screen.getByRole('combobox')).toHaveTextContent('Second')
+    })
+  })
+
+  it('reports an array-valued option from a single object select', async () => {
+    const pairs = [['aa', 'ab'], ['ba', 'bb']]
+    const onModelChange = renderField(
+      { type: 'array', isObject: true, enum: pairs, displayFn: (each) => each.join('-') },
+      { type: 'select' }
+    )
+    await pick('aa-ab')
+    expect(lastValue(onModelChange)).toEqual(['aa', 'ab'])
+  })
+
+  it.each([
+    ['multiple array', 'array', { selectProps: { multiple: true } }],
+    ['single object', 'object', {}],
+    ['single string', 'string', {}]
+  ])('accepts a valid option in a %s object select', async (_, type, extra) => {
+    renderField({ type, isObject: true, enum: banks }, { type: 'select', ...extra })
+    await pick('Second')
+    expect(screen.getByRole('combobox', { hidden: true })).toHaveTextContent('Second')
+    expect(screen.queryByText(/must (be|NOT|have)/)).not.toBeInTheDocument()
+  })
+
+  it('still rejects a multiple object selection that is not an option', async () => {
+    renderField(
+      { type: 'array', isObject: true, enum: banks },
+      { type: 'select', selectProps: { multiple: true } },
+      [{ id: 9, name: 'Retired' }]
+    )
+    await pick('First')
+    expect(screen.getByText(/must be equal to one of the allowed values/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['1', [1, '1']],
+    ['false', [false, 'false']]
+  ])('distinguishes radio options that share the string %s', async (_, [typed, text]) => {
+    const user = userEvent.setup()
+    const onModelChange = renderField(
+      {},
+      {
+        type: 'radios',
+        schema: {},
+        titleMap: [{ name: 'Typed', value: typed }, { name: 'Text', value: text }]
+      }
+    )
+    await user.click(screen.getByRole('radio', { name: 'Text' }))
+    expect(lastValue(onModelChange)).toBe(text)
+    expect(screen.getByRole('radio', { name: 'Text' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Typed' })).not.toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Typed' }))
+    expect(lastValue(onModelChange)).toBe(typed)
+    expect(screen.getByRole('radio', { name: 'Typed' })).toBeChecked()
+  })
+
+  it('still checks an integer radio stored as a string', () => {
+    renderField({ type: 'integer' }, { type: 'radios', titleMap: levels }, '1')
+    expect(screen.getByRole('radio', { name: 'On' })).toBeChecked()
+  })
+
+  it('reports undefined for an integer radio without a value', async () => {
+    const onModelChange = renderField(
+      { type: 'integer' },
+      { type: 'radios', titleMap: [{ name: 'None' }, ...levels] },
+      1
+    )
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'None' }))
+    expect(lastValue(onModelChange)).toBeUndefined()
+  })
 })
