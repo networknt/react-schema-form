@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import utils from './utils'
 
 const defaultValue = (props) => {
@@ -19,7 +19,7 @@ const defaultValue = (props) => {
     return value
 }
 
-const getFieldState = ({ value: rawValue, edited }, props, normalize) => {
+const getFieldState = ({ value: rawValue, edited, validation }, props, normalize) => {
     const { errorText, form, showErrors } = props
     const value = normalize ? normalize(rawValue) : rawValue
     if (!edited && !showErrors) {
@@ -30,7 +30,7 @@ const getFieldState = ({ value: rawValue, edited }, props, normalize) => {
         }
     }
 
-    const { valid, error } = utils.validate(form, edited ? value : value ?? undefined)
+    const { valid, error } = validation || utils.validate(form, edited ? value : value ?? undefined)
     const validationError = valid ? null : error
     return {
         value,
@@ -50,18 +50,31 @@ const getFieldState = ({ value: rawValue, edited }, props, normalize) => {
  */
 export default function useSchemaField(props, normalize) {
     const { form, onChange } = props
-    const [input, setInput] = useState(() => ({ value: defaultValue(props), edited: false }))
-
-    // Update state when props change (equivalent to getDerivedStateFromProps)
-    useEffect(() => {
-        setInput({ value: defaultValue(props), edited: false })
-    }, [props.model, props.form, props.showErrors, props.errorText])
-
-    // Derived while rendering, so that a new normalize function takes effect immediately.
-    const state = useMemo(
-        () => getFieldState(input, props, normalize),
-        [input, props.form, props.showErrors, props.errorText, normalize]
+    // The value from the props. A new object each time they change, which drops any edit.
+    const source = useMemo(
+        () => ({ value: defaultValue(props) }),
+        [props.model, props.form, props.showErrors, props.errorText]
     )
+    // Lets a callback kept from an earlier render (e.g. a file reader) edit the current source.
+    const sourceRef = useRef(source)
+    useEffect(() => {
+        sourceRef.current = source
+    }, [source])
+    const [edit, setEdit] = useState(null)
+
+    // Derived while rendering, so that normalize never sees a value from older props.
+    const state = useMemo(() => {
+        const edited = edit !== null && edit.source === source
+        const input = edited
+            ? {
+                value: edit.value,
+                edited,
+                // Checked when the edit was made, unless normalize has changed since.
+                validation: edit.normalize === normalize ? edit.validation : undefined
+            }
+            : { value: source.value, edited }
+        return getFieldState(input, props, normalize)
+    }, [edit, source, normalize])
 
     const onChangeValidate = (e, v) => {
         let value = null
@@ -111,7 +124,8 @@ export default function useSchemaField(props, normalize) {
             }
         }
 
-        setInput({ value, edited: true })
+        const validation = utils.validate(form, normalize ? normalize(value) : value)
+        setEdit({ source: sourceRef.current, value, normalize, validation })
         onChange(form.key, value)
     }
 

@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, renderHook, screen } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import SchemaForm from './SchemaForm'
@@ -382,5 +382,63 @@ describe('choice fields', () => {
       expect(result.current.value).toEqual(['A'])
       expect(renders).toBeLessThan(5)
     })
+
+    it('never passes the previous model value to a new normalize', () => {
+      const seen = []
+      const { result, rerender } = renderHook(
+        ({ model, normalize }) => useSchemaField({ ...props, model }, normalize),
+        { initialProps: { model: { choice: 'old' }, normalize: (value) => value } }
+      )
+      rerender({
+        model: { choice: 'new' },
+        normalize: (value) => {
+          seen.push(value)
+          return value
+        }
+      })
+      expect(result.current.value).toBe('new')
+      expect(new Set(seen)).toEqual(new Set(['new']))
+    })
+
+    it('keeps an edit from an older callback when the parent keeps its model', () => {
+      const { result, rerender } = renderHook(
+        ({ errorText }) => useSchemaField({ ...props, errorText }),
+        { initialProps: { errorText: undefined } }
+      )
+      const { onChangeValidate } = result.current
+      rerender({ errorText: 'From parent' })
+      act(() => onChangeValidate(null, 'a'))
+      expect(result.current).toMatchObject({ value: 'a', valid: true, error: null })
+      rerender({ errorText: 'Another' })
+      expect(result.current).toMatchObject({ value: 'A', valid: false })
+    })
+  })
+
+  it('switches an object select to a new schema and model together', () => {
+    const formFor = (options, findFn, choice) => (
+      <SchemaForm
+        schema={{
+          type: 'object',
+          properties: {
+            choice: { type: 'object', isObject: true, enum: options, findFn, displayFn: (each) => each.label }
+          }
+        }}
+        form={[{ key: 'choice', type: 'select' }]}
+        model={{ choice }}
+        onModelChange={() => {}}
+      />
+    )
+    const { rerender } = render(
+      formFor([{ id: 1, label: 'Flat' }], (each, stored) => each.id === stored.id, { id: 1 })
+    )
+    expect(screen.getByRole('combobox')).toHaveTextContent('Flat')
+    rerender(
+      formFor(
+        [{ bank: { id: 2 }, label: 'Nested' }],
+        (each, stored) => each.bank.id === stored.bank.id,
+        { bank: { id: 2 } }
+      )
+    )
+    expect(screen.getByRole('combobox')).toHaveTextContent('Nested')
   })
 })
