@@ -67,7 +67,7 @@ function Select(props) {
       // Pass the object as the explicit value so the hook does not read it as an event.
       onChangeValidate(event, toOptions(event.target.value))
     } else {
-      onChangeValidate(event)
+      onChangeValidate(event, event.target.value)
     }
   }
 
@@ -102,7 +102,11 @@ function Select(props) {
         {form.title && getLocalizedString(form.title)}
       </InputLabel>
       <MuiSelect
-        value={value || (form && form.selectProps && form.selectProps.multiple ? [] : '')}
+        value={
+          form.selectProps?.multiple
+            ? (Array.isArray(value) ? value : [])
+            : (value ?? '')
+        }
         placeholder={form.placeholder && getLocalizedString(form.placeholder)}
         disabled={form.readonly}
         onChange={onSelected}
